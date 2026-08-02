@@ -1,0 +1,70 @@
+/*
+# Create vehicle_lookup_cache table (single-tenant, no auth)
+
+1. Purpose
+   Caches successful HSN/TSN vehicle lookups from free external providers
+   (e.g. hsn-tsn.de) so repeat lookups for the same key don't hit the
+   external source again. This reduces external requests and latency.
+
+2. New Tables
+   - `vehicle_lookup_cache`
+     - `hsn` (text, not null) — 4-digit manufacturer key number, zero-padded
+     - `tsn` (text, not null) — 3-4 character type key number
+     - `brand` (text, not null) — normalized manufacturer name
+     - `model` (text, not null) — model name
+     - `generation` (text) — generation/code, nullable when unknown
+     - `engine` (text) — engine name, nullable when unknown
+     - `horsepower` (integer) — power in PS, nullable when unknown
+     - `fuel` (text) — fuel type (Benzin/Diesel/Hybrid/Elektro/etc.)
+     - `year_from` (integer) — production start year, nullable
+     - `year_to` (integer) — production end year, nullable (null = still in production)
+     - `source` (text, not null) — which provider produced this entry
+     - `created_at` (timestamptz, default now)
+   - Primary key on (hsn, tsn) so each key pair has exactly one cached row.
+   - Index on `created_at` for cache-eviction queries.
+
+3. Security
+   - Enable RLS on `vehicle_lookup_cache`.
+   - This is a single-tenant app with no sign-in screen, so the anon-key
+     client must be able to read and write the cache. All four CRUD
+     policies use `TO anon, authenticated` with `USING (true)` /
+     `WITH CHECK (true)` because the cache is intentionally public/shared
+     across all users of the app.
+*/
+
+CREATE TABLE IF NOT EXISTS vehicle_lookup_cache (
+  hsn text NOT NULL,
+  tsn text NOT NULL,
+  brand text NOT NULL,
+  model text NOT NULL,
+  generation text,
+  engine text,
+  horsepower integer,
+  fuel text,
+  year_from integer,
+  year_to integer,
+  source text NOT NULL,
+  created_at timestamptz DEFAULT now(),
+  PRIMARY KEY (hsn, tsn)
+);
+
+CREATE INDEX IF NOT EXISTS vehicle_lookup_cache_created_at_idx
+  ON vehicle_lookup_cache (created_at);
+
+ALTER TABLE vehicle_lookup_cache ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "anon_select_vehicle_cache" ON vehicle_lookup_cache;
+CREATE POLICY "anon_select_vehicle_cache" ON vehicle_lookup_cache FOR SELECT
+  TO anon, authenticated USING (true);
+
+DROP POLICY IF EXISTS "anon_insert_vehicle_cache" ON vehicle_lookup_cache;
+CREATE POLICY "anon_insert_vehicle_cache" ON vehicle_lookup_cache FOR INSERT
+  TO anon, authenticated WITH CHECK (true);
+
+DROP POLICY IF EXISTS "anon_update_vehicle_cache" ON vehicle_lookup_cache;
+CREATE POLICY "anon_update_vehicle_cache" ON vehicle_lookup_cache FOR UPDATE
+  TO anon, authenticated USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "anon_delete_vehicle_cache" ON vehicle_lookup_cache;
+CREATE POLICY "anon_delete_vehicle_cache" ON vehicle_lookup_cache FOR DELETE
+  TO anon, authenticated USING (true);

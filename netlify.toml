@@ -1,0 +1,15 @@
+export function normalizeHsn(value: string): string {
+  return value.trim().toUpperCase();
+}
+
+export function normalizeTsn(value: string): string {
+  return value.trim().toUpperCase();
+}
+
+export function isValidHsn(value: string): boolean {
+  return /^\d{4}$/.test(value);
+}
+
+export function isValidTsn(value: string): boolean {
+  return /^[A-Z0-9]{3}$/.test(value);
+}
